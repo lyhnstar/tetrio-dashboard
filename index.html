@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TETR.IO Performance Dashboard — LYRTHES</title>
+<style>
+  :root {
+    --bg: #0f1218;
+    --panel: #171c26;
+    --panel-2: #1f2634;
+    --border: #2b3447;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --green: #4ade80;
+    --blue: #60a5fa;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+    line-height: 1.45;
+  }
+  .container { max-width: 1200px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; }
+  header .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); color: #fff; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  button.primary:hover { background: #1d4ed8; }
+  button.danger { color: var(--red); }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px; margin-bottom: 20px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+  .kpi-val { font-size: 26px; font-weight: 700; margin: 6px 0 4px; color: var(--green); }
+  .kpi-sub { font-size: 12px; color: var(--blue); }
+  .bar-bg { height: 6px; background: var(--panel-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar-fill { height: 100%; background: var(--green); border-radius: 99px; transition: width 0.3s; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .section-title { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-bottom: 12px; }
+  svg.chart { width: 100%; height: 220px; display: block; }
+
+  form.add-form {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px; margin-bottom: 16px; background: var(--panel); border: 1px solid var(--border);
+    padding: 14px; border-radius: 12px;
+  }
+  form.add-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  form.add-form input, form.add-form select {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 9px; border-radius: 6px; font-size: 13px;
+  }
+  .table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; background: var(--panel-2); }
+  tr:last-child td { border-bottom: none; }
+  .pill { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: rgba(96,165,250,0.15); color: var(--blue); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>TETR.IO Tetra League Dashboard — LYRTHES</h1>
+      <div class="sub">U Rank Tracker • PPS / APM / APP / VS &amp; MinoMuncher</div>
+    </div>
+    <div class="actions">
+      <button onclick="exportData()">Export JSON</button>
+      <button onclick="document.getElementById('importFile').click()">Import JSON</button>
+      <input type="file" id="importFile" accept=".json" class="hidden" onchange="importData(event)" />
+      <button class="danger" onclick="resetDefaults()">Reset Baseline</button>
+    </div>
+  </header>
+
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="section-title">PPS Trend (Target: 2.50+)</div>
+      <svg id="ppsChart" class="chart" viewBox="0 0 500 220"></svg>
+    </div>
+    <div class="card">
+      <div class="section-title">VS Score Trend (Target: 210+)</div>
+      <svg id="vsChart" class="chart" viewBox="0 0 500 220"></svg>
+    </div>
+  </div>
+
+  <form class="add-form" onsubmit="addMatch(event)">
+    <label>Date<input type="date" id="mDate" required /></label>
+    <label>Opponent<input type="text" id="mOpp" placeholder="Name" required /></label>
+    <label>Result<input type="text" id="mRes" placeholder="W 7-4" required /></label>
+    <label>APM<input type="number" step="0.01" id="mApm" required /></label>
+    <label>PPS<input type="number" step="0.01" id="mPps" required /></label>
+    <label>VS<input type="number" step="0.01" id="mVs" required /></label>
+    <label>Burst PPS (MM)<input type="number" step="0.01" id="mBurst" placeholder="Optional" /></label>
+    <label>Plonk PPS (MM)<input type="number" step="0.01" id="mPlonk" placeholder="Optional" /></label>
+    <label>TR<input type="number" id="mTr" placeholder="20947" /></label>
+    <label>Notes<input type="text" id="mNotes" placeholder="Striding..." /></label>
+    <label>&nbsp;<button type="submit" class="primary">+ Add Match</button></label>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Mode</th><th>Opponent</th><th>Result</th>
+          <th>APM</th><th>PPS</th><th>APP</th><th>VS</th>
+          <th>Burst</th><th>Plonk</th><th>TR</th><th>Notes</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="matchTableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const DEFAULT_DATA = {
+  matches: [
+    { date: "2026-12-14", mode: "Tetra League", opp: "JOHNNYYYYYYYY", res: "W 7-4", apm: 91.77, pps: 2.39, vs: 182.76, burst: null, plonk: null, tr: 20857, notes: "Striding on normal binds (+80 TR)" },
+    { date: "2026-12-14", mode: "Tetra League", opp: "INCLUDE", res: "W 7-5", apm: 91.47, pps: 2.40, vs: 191.88, burst: null, plonk: null, tr: 20857, notes: "Back-to-back 2.40 PPS ranked win" },
+    { date: "2026-12-14", mode: "Tetra League", opp: "BLANK", res: "W 7-4", apm: 91.71, pps: 2.34, vs: 187.66, burst: null, plonk: null, tr: 20947, notes: "3-win TL streak above 2.30 PPS (#1434)" }
+  ]
+};
+
+const STORAGE_KEY = "tetrio_lyhrthes_tl_v1";
+let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || structuredClone(DEFAULT_DATA);
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function avg(arr) { return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0; }
+
+function renderKPIs() {
+  const src = state.matches;
+  const avgPps = avg(src.map(m => m.pps));
+  const avgApm = avg(src.map(m => m.apm));
+  const avgApp = avg(src.map(m => m.apm / (m.pps * 60)));
+  const avgVs = avg(src.map(m => m.vs));
+  const latestTr = src.length && src[src.length - 1].tr ? src[src.length - 1].tr : "-";
+
+  const cards = [
+    { label: "Avg TL PPS", val: avgPps.toFixed(2), sub: "Target: 2.50+", pct: Math.min(100, (avgPps / 2.5) * 100) },
+    { label: "Avg TL APM", val: avgApm.toFixed(2), sub: "Target: 105+", pct: Math.min(100, (avgApm / 105) * 100) },
+    { label: "Avg TL APP", val: avgApp.toFixed(3), sub: "Target: 0.750+", pct: Math.min(100, (avgApp / 0.75) * 100) },
+    { label: "Avg TL VS", val: avgVs.toFixed(2), sub: "Target: 210+", pct: Math.min(100, (avgVs / 210) * 100) },
+    { label: "Latest TR", val: latestTr, sub: `${src.length} matches logged`, pct: typeof latestTr === "number" ? Math.min(100, (latestTr / 23000) * 100) : 0 }
+  ];
+
+  document.getElementById("kpiGrid").innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="kpi-label">${c.label}</div>
+      <div class="kpi-val">${c.val}</div>
+      <div class="kpi-sub">${c.sub}</div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${c.pct.toFixed(1)}%"></div></div>
+    </div>
+  `).join("");
+}
+
+function drawLineChart(svgId, values, target, color, decimals) {
+  const svg = document.getElementById(svgId);
+  const w = 500, h = 220, padL = 44, padR = 16, padT = 18, padB = 28;
+  if (!values.length) { svg.innerHTML = ""; return; }
+  const minV = Math.min(...values, target) * 0.92;
+  const maxV = Math.max(...values, target) * 1.06;
+  const range = (maxV - minV) || 1;
+  const x = i => values.length === 1 ? (padL + w - padR) / 2 : padL + (i / (values.length - 1)) * (w - padL - padR);
+  const y = v => h - padB - ((v - minV) / range) * (h - padT - padB);
+
+  const tY = y(target);
+  const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  let html = `
+    <line x1="${padL}" y1="${tY}" x2="${w - padR}" y2="${tY}" stroke="#fbbf24" stroke-dasharray="5,5" stroke-width="1.5" />
+    <text x="${w - padR - 4}" y="${tY - 5}" fill="#fbbf24" font-size="10" text-anchor="end">Target ${target}</text>
+    <polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts}" />
+  `;
+  values.forEach((v, i) => {
+    const cx = x(i), cy = y(v);
+    html += `
+      <circle cx="${cx}" cy="${cy}" r="4" fill="${color}" />
+      <text x="${cx}" y="${cy - 9}" fill="#e5e7eb" font-size="10" text-anchor="middle">${v.toFixed(decimals)}</text>
+      <text x="${cx}" y="${h - 8}" fill="#9ca3af" font-size="10" text-anchor="middle">#${i + 1}</text>
+    `;
+  });
+  svg.innerHTML = html;
+}
+
+function renderTables() {
+  document.getElementById("matchTableBody").innerHTML = state.matches.map((m, i) => {
+    const app = (m.apm / (m.pps * 60)).toFixed(3);
+    return `<tr>
+      <td>${m.date}</td>
+      <td><span class="pill">${m.mode}</span></td>
+      <td>${m.opp}</td>
+      <td>${m.res}</td>
+      <td>${m.apm.toFixed(2)}</td>
+      <td style="color:var(--green);font-weight:700">${m.pps.toFixed(2)}</td>
+      <td>${app}</td>
+      <td>${m.vs.toFixed(2)}</td>
+      <td>${m.burst ?? "-"}</td>
+      <td>${m.plonk ?? "-"}</td>
+      <td>${m.tr ?? "-"}</td>
+      <td style="color:var(--muted)">${m.notes || ""}</td>
+      <td><button class="danger" style="padding:3px 8px" onclick="delMatch(${i})">×</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function renderAll() {
+  renderKPIs();
+  renderTables();
+  drawLineChart("ppsChart", state.matches.map(m => m.pps), 2.50, "#4ade80", 2);
+  drawLineChart("vsChart", state.matches.map(m => m.vs), 210, "#60a5fa", 1);
+}
+
+function addMatch(e) {
+  e.preventDefault();
+  state.matches.push({
+    date: mDate.value, mode: "Tetra League", opp: mOpp.value, res: mRes.value,
+    apm: parseFloat(mApm.value), pps: parseFloat(mPps.value), vs: parseFloat(mVs.value),
+    burst: mBurst.value ? parseFloat(mBurst.value) : null,
+    plonk: mPlonk.value ? parseFloat(mPlonk.value) : null,
+    tr: mTr.value ? parseInt(mTr.value, 10) : null,
+    notes: mNotes.value
+  });
+  save(); renderAll(); e.target.reset(); setToday();
+}
+
+function delMatch(i) { state.matches.splice(i, 1); save(); renderAll(); }
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "tetrio_tl_dashboard_backup.json";
+  a.click();
+}
+
+function importData(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => { state = JSON.parse(ev.target.result); save(); renderAll(); };
+  reader.readAsText(file);
+}
+
+function resetDefaults() {
+  if (!confirm("Reset dashboard to baseline data?")) return;
+  state = structuredClone(DEFAULT_DATA); save(); renderAll();
+}
+
+function setToday() { mDate.value = new Date().toISOString().slice(0, 10); }
+
+setToday();
+renderAll();
+</script>
+</body>
+</html>
